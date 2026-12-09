@@ -11,7 +11,7 @@ import { ik2, lerp, prog, rot, wobble } from "../lib/anim";
 const HIP = { x: 890, y: 705 };
 const NEAR_SHOULDER = { x: 872, y: 540 };
 const FAR_SHOULDER = { x: 948, y: 534 };
-const HEAD = { x: 914, y: 428 };
+const HEAD = { x: 914, y: 434 };
 const ARMREST_WRIST = { x: 968, y: 630 };
 const FAR_REST_WRIST = { x: 1010, y: 688 };
 
@@ -58,84 +58,125 @@ export const characterPose = (frame: number) => {
 
 type Pose = ReturnType<typeof characterPose>;
 
-/* ------------------------------ Head ------------------------------------ */
+/** Tapered limb with rounded ends between two points. */
+const limb = (ax: number, ay: number, bx: number, by: number, wa: number, wb: number) => {
+  const len = Math.hypot(bx - ax, by - ay) || 1;
+  const nx = -(by - ay) / len;
+  const ny = (bx - ax) / len;
+  const ra = wa / 2;
+  const rb = wb / 2;
+  return `M ${ax + nx * ra} ${ay + ny * ra} L ${bx + nx * rb} ${by + ny * rb}
+    A ${rb} ${rb} 0 0 0 ${bx - nx * rb} ${by - ny * rb} L ${ax - nx * ra} ${ay - ny * ra}
+    A ${ra} ${ra} 0 0 0 ${ax + nx * ra} ${ay + ny * ra} Z`;
+};
+
+/* ------------------------------ Head (anime style) ----------------------- */
 const Head: React.FC<{ pose: Pose; neon: number; light: number }> = ({ pose, neon, light }) => {
   const t = pose.turn;
-  const fx = lerp(17, 3, t); // feature centre shifts as the head turns to camera
-  const chinX = lerp(18, 3, t);
-  const earX = lerp(-22, -43, t);
-  const gaze = lerp(3, 0, t);
-  const farEyeScale = lerp(0.72, 1, t);
-  const eyeOpen = 1 - pose.blink;
+  const fx = lerp(15, 3, t); // feature centre: 3/4 (towards monitor) -> camera
+  const sh = (fx - 9) * 0.7; // bangs follow the turn
+  const chinX = lerp(17, 4, t);
+  const earX = lerp(-24, -42, t);
+  const gaze = lerp(3.2, 0.3, t);
+  const farEyeScale = lerp(0.68, 0.96, t);
+  const eyeOpen = Math.max(0.06, 1 - pose.blink);
   const s = pose.smile;
+  const cheekR = lerp(47, 43, t);
 
-  const face = `M -44 -8 C -46 -46 -18 -62 4 -62 C 32 -62 50 -42 49 -10 C 49 8 47 24 ${38 + chinX * 0.2} 40
-    C ${30 + chinX * 0.3} 54 ${18 + chinX * 0.5} 63 ${chinX} 64 C -10 64 -28 56 -37 40 C -43 28 -45 14 -44 -8 Z`;
-  const beard = `M ${earX + 3} 6 C ${earX + 2} 30 ${chinX - 30} 62 ${chinX} 68 C ${chinX + 26} 66 46 46 ${48 - t * 1} 18
-    L ${44 - t * 2} 20 C 40 36 ${fx + 20} 50 ${fx + 2} 50 C ${fx - 14} 50 ${fx - 20} 42 ${fx - 19} 33
-    C ${fx - 30} 32 ${earX + 12} 22 ${earX + 9} 6 Z`;
+  const face = `M -44 -40 L ${cheekR} -40 L ${cheekR + 1} 2 C ${cheekR} 18 ${cheekR - 8} 32 ${cheekR - 16} 44
+    L ${chinX} 70 C ${chinX - 6} 70 ${chinX - 14} 66 ${chinX - 20} 60 L ${-24 - t * 4} 46 C -36 34 -43 18 -44 -2 Z`;
 
-  const Eye: React.FC<{ x: number; sx: number }> = ({ x, sx }) => (
-    <g transform={`translate(${x} -2) scale(${sx} 1)`}>
-      <g transform={`scale(1 ${Math.max(0.08, eyeOpen)})`}>
-        <path d="M -9 0 C -5 -6 5 -6 9 0 C 5 4 -5 4 -9 0 Z" fill="#f2ece6" />
-        <circle cx={gaze} cy={0} r={4.4} fill="#3a2418" />
-        <circle cx={gaze} cy={0} r={2.2} fill="#0d0806" />
-        <circle cx={gaze + 1.4} cy={-1.4} r={1.1} fill="#fff" />
+  const Eye: React.FC<{ x: number; sx: number; far?: boolean }> = ({ x, sx, far }) => (
+    <g transform={`translate(${x} 0) scale(${sx * 1.18} 1.18)`}>
+      <g transform={`scale(1 ${eyeOpen})`}>
+        <clipPath id={far ? "eyeClipFar" : "eyeClipNear"}>
+          <path d="M -11 1 C -8 -7 6 -9 12 -3 C 9 5 -6 7 -11 1 Z" />
+        </clipPath>
+        <path d="M -11 1 C -8 -7 6 -9 12 -3 C 9 5 -6 7 -11 1 Z" fill="#fbf6f1" />
+        <g clipPath={`url(#${far ? "eyeClipFar" : "eyeClipNear"})`}>
+          <ellipse cx={gaze} cy={-0.5} rx={5.8} ry={7.6} fill="url(#irisGrad)" />
+          <ellipse cx={gaze} cy={-0.5} rx={2.6} ry={4} fill="#0c0708" />
+          <rect x={-12} y={-9} width={26} height={4} fill="#000" opacity={0.18} />
+        </g>
+        <circle cx={gaze + 2.2} cy={-3.4} r={1.9} fill="#fff" />
+        <circle cx={gaze - 2} cy={2.8} r={0.9} fill="#fff" opacity={0.85} />
       </g>
-      <path d="M -10 -1 C -5 -7.5 5 -7.5 10 -1" stroke="#1a1014" strokeWidth={2.6} fill="none" strokeLinecap="round"
-        transform={`translate(0 ${pose.blink * 4})`} />
+      {/* upper lash line with a sharp outer wing */}
+      <g transform={`translate(0 ${pose.blink * 4})`}>
+        <path d="M -12 1.5 C -8 -8.5 7 -10.5 13 -4 L 16 -6.5 L 13.5 -1.5 C 8 -7.5 -6 -6.5 -12 1.5 Z" fill="#120b10" />
+      </g>
+      <path d="M -5 5.5 C -1 6.8 5 6.2 9 3.2" stroke="#7a4a3c" strokeWidth={1.2} fill="none" opacity={0.6 * eyeOpen} />
     </g>
   );
 
+  const bangs = `M -48 -62 Q -50 -30 -42 -4 Q -36 -24 -28 -34 Q ${-24 + sh * 0.4} -14 ${-14 + sh * 0.6} -6
+    Q ${-10 + sh * 0.5} -26 ${-4 + sh * 0.5} -36 Q ${4 + sh} -16 ${16 + sh} -10 Q ${14 + sh * 0.7} -28 ${20 + sh * 0.6} -38
+    Q ${30 + sh} -22 ${44 + sh * 0.8} -18 Q ${40 + sh * 0.5} -34 42 -44 Q 52 -36 60 -28 Q 60 -56 52 -68 L -46 -72 Z`;
+
   return (
     <g>
-      {/* back hair / fade behind ear */}
-      <path d="M -47 -6 C -52 -40 -30 -70 4 -72 C 34 -72 54 -54 52 -26 L 30 -30 L -40 20 Z" fill={P.hair} />
-      {/* far ear (appears as the head turns to camera) */}
-      <ellipse cx={44} cy={4} rx={7} ry={12} fill={P.skinShade} opacity={Math.max(0, (t - 0.5) * 2)} />
+      <defs>
+        <linearGradient id="irisGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#140a08" />
+          <stop offset="0.6" stopColor="#4a2a1c" />
+          <stop offset="1" stopColor="#a8693a" />
+        </linearGradient>
+        <linearGradient id="hairGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={P.hairMid} />
+          <stop offset="0.6" stopColor={P.hair} />
+        </linearGradient>
+      </defs>
+      {/* back hair mass — voluminous anime silhouette swept back */}
+      <path
+        d="M -30 40 Q -44 30 -60 34 Q -54 20 -62 8 Q -72 4 -84 -2 Q -68 -14 -66 -24 Q -80 -34 -90 -50 Q -70 -50 -62 -58
+           Q -70 -76 -70 -92 Q -52 -84 -40 -88 Q -34 -102 -20 -112 Q -10 -98 4 -100 Q 18 -112 38 -116 Q 34 -102 40 -94
+           Q 58 -98 76 -92 Q 64 -82 62 -72 Q 74 -64 80 -52 Q 66 -52 58 -44 L 52 -10 L 20 -30 Z"
+        fill="url(#hairGrad)"
+      />
+      {/* far ear */}
+      <path d="M 42 -6 C 50 -8 52 10 44 16 Z" fill={P.skinShade} opacity={Math.max(0, (t - 0.55) * 2.2)} />
       {/* face */}
       <path d={face} fill={P.skin} />
-      {/* soft shading on the back side of the face */}
       <clipPath id="faceClip">
         <path d={face} />
       </clipPath>
       <g clipPath="url(#faceClip)">
-        <ellipse cx={-40 + t * 6} cy={10} rx={30} ry={70} fill={P.skinShade} opacity={0.55} filter="url(#blur8)" />
-        <rect x={-60} y={-80} width={140} height={160} fill="url(#rimRight)" opacity={0.6 * light} />
-        <rect x={-60} y={-80} width={140} height={160} fill="url(#rimTop)" opacity={neon} />
-        {/* side fade of the haircut */}
-        <path d={`M -50 -40 L ${earX + 14} -40 L ${earX + 12} 4 L -50 18 Z`} fill={P.hair} opacity={0.55} />
+        {/* cel shadow on the back side + under the bangs */}
+        <path d={`M -60 -60 L ${earX + 8 - t * 4} -60 C ${earX + 2} 0 ${earX + 10} 34 ${chinX - 22} 76 L -60 80 Z`} fill={P.skinShade} opacity={0.85} />
+        <path d={`M -60 -60 L 70 -60 L 70 -12 L ${30 + sh} -14 L ${10 + sh} -6 L -10 -8 L -60 -2 Z`} fill={P.skinShade} opacity={0.75} />
+        {/* soft blush + light */}
+        <ellipse cx={fx - 18} cy={18} rx={9} ry={4} fill="#f08f86" opacity={0.25} filter="url(#blur4)" />
+        <rect x={-60} y={-80} width={140} height={170} fill="url(#rimRight)" opacity={0.5 * light} />
+        <rect x={-60} y={-80} width={140} height={170} fill="url(#rimTop)" opacity={0.7 * neon} />
       </g>
+      {/* jaw edge highlight */}
+      <path d={`M ${cheekR - 16} 44 L ${chinX} 70`} stroke={P.monitorGlow} strokeOpacity={0.35 * light} strokeWidth={1.6} />
       {/* near ear */}
-      <ellipse cx={earX} cy={4} rx={8} ry={13} fill={P.skin} />
-      <path d={`M ${earX - 2} -4 C ${earX + 4} -2 ${earX + 4} 10 ${earX - 1} 12`} stroke={P.skinShade} strokeWidth={2.4} fill="none" />
-      {/* beard + moustache (groomed) */}
-      <path d={beard} fill={P.hair} opacity={0.9} />
-      <path d={`M ${fx - 13} 31 C ${fx - 5} 26 ${fx + 8} 26 ${fx + 15} 31 C ${fx + 8} 32 ${fx - 5} 32 ${fx - 13} 31 Z`} fill={P.hair} />
-      {/* mouth */}
-      <path d={`M ${fx - 9} ${37 - s * 1.5} Q ${fx + 2} ${40 + s * 4} ${fx + 12} ${36 - s * 2.5}`} stroke="#5a2e24" strokeWidth={2.6}
+      <path d={`M ${earX + 4} -8 C ${earX - 8} -12 ${earX - 10} 14 ${earX + 2} 20 Z`} fill={P.skin} />
+      <path d={`M ${earX + 1} -4 C ${earX - 4} 0 ${earX - 4} 10 ${earX + 1} 14`} stroke={P.skinDeep} strokeWidth={1.6} fill="none" />
+      {/* nose (minimal anime) */}
+      <path d={`M ${fx + 7} 10 L ${fx + 10 + (1 - t) * 3} 21 L ${fx + 4} 22`} stroke={P.skinDeep} strokeWidth={1.8} fill="none"
+        strokeLinecap="round" strokeLinejoin="round" />
+      {/* mouth: neutral -> confident smirk */}
+      <path d={`M ${fx - 6} ${36 + s * 0.5} Q ${fx + 2} ${37.5 + s * 1.5} ${fx + 9} ${35 - s * 3}`} stroke="#7d3f35" strokeWidth={2.2}
         fill="none" strokeLinecap="round" />
-      {/* nose */}
-      <path d={`M ${fx + 5} 0 C ${fx + 8 + (1 - t) * 4} 12 ${fx + 12 + (1 - t) * 4} 18 ${fx + 6} 21 C ${fx + 2} 23 ${fx - 3} 21 ${fx - 4} 19`}
-        stroke={P.skinShade} strokeWidth={2.6} fill="none" strokeLinecap="round" />
-      {/* eyes + brows */}
-      <Eye x={fx - 15} sx={1} />
-      <Eye x={fx + 19} sx={farEyeScale} />
-      <g transform={`translate(0 ${-s * 2})`}>
-        <path d={`M ${fx - 26} -13 C ${fx - 20} -18 ${fx - 10} -18 ${fx - 5} -15`} stroke={P.hair} strokeWidth={4.6} strokeLinecap="round" fill="none" />
-        <path d={`M ${fx + 9} -15 C ${fx + 14} -18 ${fx + 22} -18 ${fx + 28 - (1 - t) * 4} -13`} stroke={P.hair} strokeWidth={4.2} strokeLinecap="round" fill="none" />
+      {/* eyes */}
+      <Eye x={fx - 17} sx={1} />
+      <Eye x={fx + 20} sx={farEyeScale} far />
+      {/* sharp brows */}
+      <g transform={`translate(0 ${-s * 1.5})`}>
+        <path d={`M ${fx - 28} -13 Q ${fx - 16} -20 ${fx - 5} -18 Q ${fx - 16} -16 ${fx - 28} -13 Z`} fill={P.hair} stroke={P.hair} strokeWidth={1.6} />
+        <path d={`M ${fx + 9} -18 Q ${fx + 20} -20 ${fx + 29 - (1 - t) * 4} -14 Q ${fx + 20} -17 ${fx + 9} -18 Z`} fill={P.hair} stroke={P.hair} strokeWidth={1.4} />
       </g>
-      {/* top hair: textured quiff swept up/right */}
-      <path
-        d={`M -46 -8 C -56 -46 -36 -84 -2 -88 C 12 -102 42 -104 60 -88 C 70 -78 66 -66 58 -56 C 62 -48 60 -40 54 -34
-           C 46 -44 30 -46 ${fx + 6} -44 C ${fx - 12} -40 -24 -38 -34 -24 C -40 -16 -42 -10 -44 -2 Z`}
-        fill={P.hair}
-      />
-      <path d="M -20 -70 C -4 -88 24 -96 48 -86" stroke="#2a2232" strokeWidth={3} fill="none" strokeLinecap="round" />
-      <path d="M 4 -78 C 20 -92 40 -94 56 -84" stroke="#2a2232" strokeWidth={2.2} fill="none" strokeLinecap="round" />
-      <path d="M -30 -50 C -14 -64 12 -70 34 -62" stroke="#2a2232" strokeWidth={2.4} fill="none" strokeLinecap="round" />
-      <path d="M -4 -90 C 20 -100 46 -96 60 -82" stroke={P.neonPurple} strokeOpacity={0.25 + 0.5 * neon} strokeWidth={3} fill="none" strokeLinecap="round" />
+      {/* side lock over the ear */}
+      <path d={`M ${earX - 8} -34 L ${earX + 2} 16 L ${earX + 8} -14 L ${earX + 14} -32 Z`} fill={P.hair} />
+      {/* front bangs */}
+      <path d={bangs} fill="url(#hairGrad)" />
+      {/* hair shine + neon rim */}
+      <path d="M -34 -74 Q -2 -90 36 -80 Q 0 -82 -34 -66 Z" fill={P.hairShine} opacity={0.45} />
+      <path d="M -22 -52 Q -4 -60 14 -56 Q -4 -54 -20 -46 Z" fill={P.hairShine} opacity={0.3} />
+      <path d="M -70 -92 Q -52 -84 -40 -88 Q -34 -102 -20 -112 Q -10 -98 4 -100 Q 18 -112 38 -116 Q 34 -102 40 -94 Q 58 -98 76 -92"
+        stroke={P.neonPurple} strokeOpacity={0.2 + 0.6 * neon} strokeWidth={2.5} fill="none" strokeLinejoin="round" />
     </g>
   );
 };
@@ -146,31 +187,40 @@ const Arm: React.FC<{
   w: { x: number; y: number };
   l1: number;
   l2: number;
-  color: string;
-  shade: string;
   light: number;
+  neon: number;
   far?: boolean;
   handRot?: number;
-}> = ({ s, w, l1, l2, color, shade, light, far, handRot = 0 }) => {
+}> = ({ s, w, l1, l2, light, neon, far, handRot = 0 }) => {
   const { ex, ey, wx, wy } = ik2(s.x, s.y, w.x, w.y, l1, l2, 1);
   const fa = (Math.atan2(wy - ey, wx - ex) * 180) / Math.PI;
+  const base = far ? P.hoodieShade : P.hoodie;
+  const shade = far ? P.hoodieDeep : P.hoodieShade;
+  const skin = far ? P.skinShade : P.skin;
   return (
     <g>
-      <path d={`M ${s.x} ${s.y} L ${ex} ${ey}`} stroke={color} strokeWidth={far ? 38 : 42} strokeLinecap="round" />
-      <path d={`M ${ex} ${ey} L ${wx} ${wy}`} stroke={color} strokeWidth={far ? 32 : 36} strokeLinecap="round" />
+      <path d={limb(s.x, s.y, ex, ey, far ? 40 : 46, far ? 34 : 38)} fill={base} />
+      <path d={limb(ex, ey, wx, wy, far ? 34 : 38, far ? 28 : 31)} fill={base} />
       {!far && (
-        <path d={`M ${s.x + 4} ${s.y - 14} L ${ex + 6} ${ey - 14}`} stroke={P.hoodieLight} strokeWidth={8} strokeLinecap="round" opacity={0.5} />
+        <>
+          {/* cel shadow along the underside */}
+          <path d={limb(s.x + 2, s.y + 9, ex + 2, ey + 8, 22, 18)} fill={shade} opacity={0.55} />
+          <path d={limb(ex + 1, ey + 8, wx, wy + 7, 18, 12)} fill={shade} opacity={0.5} />
+          {/* fabric folds at the elbow */}
+          <path d={`M ${ex - 10} ${ey - 8} q 8 4 14 -2 M ${ex - 6} ${ey + 2} q 7 3 12 -2`} stroke={P.hoodieDeep} strokeWidth={1.8} fill="none" opacity={0.7} />
+          <path d={`M ${s.x} ${s.y - 18} L ${ex} ${ey - 16}`} stroke={P.neonPurple} strokeOpacity={0.35 * neon} strokeWidth={3} strokeLinecap="round" />
+          <path d={`M ${ex + 4} ${ey - 14} L ${wx} ${wy - 13}`} stroke={P.monitorGlow} strokeOpacity={0.5 * light} strokeWidth={3} strokeLinecap="round" />
+        </>
       )}
-      {!far && <path d={`M ${ex} ${ey} L ${wx} ${wy}`} stroke="url(#rimTop)" strokeWidth={36} strokeLinecap="round" opacity={0.0} />}
-      {/* cuff */}
       <g transform={`translate(${wx} ${wy}) rotate(${fa})`}>
-        <rect x={-14} y={far ? -15 : -17} width={14} height={far ? 30 : 34} rx={6} fill={shade} />
-        {/* hand */}
+        {/* ribbed cuff */}
+        <rect x={-16} y={far ? -15 : -17} width={16} height={far ? 30 : 34} rx={7} fill={shade} />
+        <path d="M -12 -14 V 14 M -8 -15 V 15 M -4 -15 V 15" stroke={P.hoodieDeep} strokeWidth={1} opacity={0.6} />
         <g transform={`rotate(${handRot})`}>
-        <path d="M -2 -11 C 10 -14 24 -12 32 -6 C 38 -2 38 6 32 9 C 24 12 10 13 -2 10 Z" fill={far ? P.skinShade : P.skin} />
-        <path d="M 8 -12 C 14 -20 22 -18 22 -12" fill={far ? P.skinShade : P.skin} />
-        <path d="M 14 4 C 22 6 28 6 32 4" stroke={P.skinShade} strokeWidth={1.8} fill="none" opacity={0.8} />
-        {!far && <path d="M -2 -11 C 10 -14 24 -12 32 -6" stroke={P.monitorGlow} strokeOpacity={0.35 * light} strokeWidth={2} fill="none" />}
+          <path d="M -2 -11 C 8 -14 22 -13 30 -8 C 37 -4 38 4 33 8 C 25 12 10 12 -2 10 Z" fill={skin} />
+          <path d="M 6 -12 C 10 -21 20 -20 21 -13 L 16 -10 Z" fill={skin} />
+          <path d="M 2 4 C 12 9 24 9 33 7 L 33 8 C 25 12 10 12 -2 10 Z" fill={P.skinShade} opacity={far ? 0 : 0.8} />
+          <path d="M 18 -4 L 31 -3 M 17 1 L 31 2" stroke={P.skinDeep} strokeWidth={1} opacity={0.6} />
         </g>
       </g>
     </g>
@@ -178,13 +228,59 @@ const Arm: React.FC<{
 };
 
 const Sneaker: React.FC<{ x: number; y: number; dark?: boolean }> = ({ x, y, dark }) => (
-  <g transform={`translate(${x} ${y})`} opacity={dark ? 0.85 : 1}>
-    <path d="M -20 -14 C -6 -22 12 -18 22 -8 C 40 -4 60 2 62 12 L 62 18 L -22 18 Z" fill={P.shoe} />
-    <rect x={-24} y={12} width={88} height={10} rx={4} fill="#9b98aa" />
-    <path d="M 0 0 C 14 2 30 6 44 8" stroke={P.accentPurple} strokeWidth={4} strokeLinecap="round" fill="none" />
-    <path d="M -20 -14 C -6 -22 12 -18 22 -8" stroke={P.monitorGlow} strokeOpacity={0.4} strokeWidth={2} fill="none" />
+  <g transform={`translate(${x} ${y})`} opacity={dark ? 0.8 : 1}>
+    <path d="M -22 -18 C -10 -26 8 -24 20 -12 C 38 -8 60 -2 64 10 L 64 16 L -24 16 Z" fill={P.shoe} />
+    <path d="M -22 -18 C -10 -26 8 -24 20 -12 L 18 -2 C 6 -6 -10 -6 -22 -4 Z" fill="#cfcddc" />
+    <rect x={-26} y={10} width={92} height={11} rx={5} fill="#8e8ba0" />
+    <rect x={-26} y={10} width={92} height={3} rx={1.5} fill="#ffffff" opacity={0.6} />
+    <path d="M -4 2 C 12 3 30 6 46 8" stroke={P.accentPurple} strokeWidth={4.5} strokeLinecap="round" fill="none" />
+    <path d="M 22 -10 L 28 -4 M 30 -8 L 34 -2" stroke="#9a97ab" strokeWidth={2} />
   </g>
 );
+
+/* ---------------------------- Gaming chair ------------------------------ */
+const ChairBack: React.FC<{ neon: number; light: number }> = ({ neon, light }) => {
+  const back =
+    "M 774 336 C 772 298 804 284 846 284 C 888 284 916 298 914 336 L 912 452 C 926 466 926 506 914 520 L 910 694 C 910 716 880 726 846 726 C 812 726 782 716 780 694 L 778 520 C 766 506 766 466 778 452 Z";
+  return (
+    <g>
+      <defs>
+        <linearGradient id="leather" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#0c0c12" />
+          <stop offset="0.45" stopColor="#1d1d29" />
+          <stop offset="1" stopColor="#101017" />
+        </linearGradient>
+        <linearGradient id="bolster" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#6d45e0" />
+          <stop offset="1" stopColor="#3a2380" />
+        </linearGradient>
+      </defs>
+      <path d={back} fill="url(#leather)" />
+      {/* side bolsters (purple leather panels) */}
+      <path d="M 778 452 C 766 466 766 506 778 520 L 780 694 C 782 712 796 720 806 722 L 802 340 C 790 344 780 350 778 360 Z" fill="url(#bolster)" opacity={0.9} />
+      <path d="M 912 452 C 926 466 926 506 914 520 L 910 694 C 908 712 896 720 886 722 L 888 340 C 900 344 910 350 912 360 Z" fill="url(#bolster)" opacity={0.75} />
+      {/* centre panel with quilted stitching */}
+      <path d="M 818 340 L 872 340 L 874 700 L 816 700 Z" fill="#17171f" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <path key={i} d={`M 820 ${430 + i * 22} L 872 ${430 + i * 22}`} stroke="#2c2c3a" strokeWidth={1.5} strokeDasharray="3 3" />
+      ))}
+      <path d="M 818 340 L 816 700 M 872 340 L 874 700" stroke={P.neonPurple} strokeWidth={1.4} strokeDasharray="4 3" opacity={0.6} />
+      {/* shoulder harness slots */}
+      <rect x={808} y={394} width={9} height={26} rx={4.5} fill="#050508" />
+      {/* headrest pillow */}
+      <rect x={810} y={344} width={70} height={42} rx={18} fill="#22222e" />
+      <rect x={810} y={344} width={70} height={42} rx={18} fill="none" stroke={P.accentPurple} strokeWidth={2} opacity={0.8} />
+      <rect x={818} y={350} width={54} height={6} rx={3} fill="#ffffff" opacity={0.07} />
+      {/* lumbar pillow */}
+      <rect x={812} y={590} width={66} height={56} rx={20} fill="#22222e" />
+      <rect x={812} y={590} width={66} height={56} rx={20} fill="none" stroke={P.accentPurple} strokeWidth={2} opacity={0.7} />
+      {/* top edge sheen + neon rim */}
+      <path d="M 774 336 C 772 298 804 284 846 284 C 888 284 916 298 914 336" stroke="#3a3a4c" strokeWidth={3} fill="none" />
+      <path d="M 774 336 C 772 298 804 284 846 284 C 888 284 916 298 914 336" stroke={P.neonPurple} strokeOpacity={0.6 * neon} strokeWidth={3} fill="none" />
+      <path d="M 768 470 L 768 506" stroke={P.neonBlue} strokeOpacity={0.4 * neon + 0.1 * light} strokeWidth={3} strokeLinecap="round" />
+    </g>
+  );
+};
 
 /* ---------------------------- Character --------------------------------- */
 export const Character: React.FC<{ frame: number; light: number; neon: number }> = ({ frame, light, neon }) => {
@@ -196,88 +292,95 @@ export const Character: React.FC<{ frame: number; light: number; neon: number }>
   const headTilt = lerp(5, -1, pose.turn) + pose.nod;
 
   const torso =
-    "M 838 522 C 862 504 934 502 958 516 C 978 532 982 572 975 612 C 970 650 966 682 962 708 L 840 710 C 826 662 818 602 822 562 C 824 542 828 530 838 522 Z";
+    "M 836 524 C 860 502 936 500 960 516 C 982 534 984 574 977 614 C 972 652 968 684 964 708 L 840 710 C 824 662 816 602 820 562 C 822 542 826 532 836 524 Z";
 
   return (
     <g>
       {/* Contact shadow */}
-      <ellipse cx={920} cy={905} rx={210} ry={26} fill="#000" opacity={0.55} filter="url(#blur14)" />
+      <ellipse cx={920} cy={905} rx={220} ry={28} fill="#000" opacity={0.6} filter="url(#blur14)" />
 
-      {/* Chair base */}
+      {/* Chair base: aluminium 5-star + gas lift */}
       <g>
-        <rect x={893} y={740} width={16} height={130} fill="#3a3c4f" />
-        <rect x={895} y={740} width={4} height={130} fill="#ffffff" opacity={0.15} />
-        {[[770, 902], [840, 924], [985, 922], [1048, 900], [905, 888]].map(([x, y]) => (
+        <defs>
+          <linearGradient id="alu" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#8b8ea3" />
+            <stop offset="1" stopColor="#3c3e50" />
+          </linearGradient>
+        </defs>
+        <rect x={890} y={742} width={22} height={70} rx={4} fill="#15151d" />
+        <rect x={894} y={808} width={14} height={66} fill="url(#alu)" />
+        {[[766, 904], [838, 928], [988, 926], [1052, 902], [908, 890]].map(([x, y]) => (
           <g key={x}>
-            <path d={`M 901 872 L ${x} ${y - 10}`} stroke="#1b1c28" strokeWidth={13} strokeLinecap="round" />
-            <circle cx={x} cy={y} r={11} fill="#111119" />
+            <path d={`M 901 874 L ${x} ${y - 12}`} stroke="url(#alu)" strokeWidth={13} strokeLinecap="round" />
+            <path d={`M 901 870 L ${x} ${y - 16}`} stroke="#ffffff" strokeOpacity={0.18} strokeWidth={2} />
+            <ellipse cx={x} cy={y} rx={13} ry={10} fill="#0d0d13" />
+            <ellipse cx={x - 3} cy={y - 3} rx={4} ry={3} fill="#ffffff" opacity={0.12} />
           </g>
         ))}
-        <rect x={860} y={728} width={84} height={18} rx={6} fill="#1d1e2b" />
+        <ellipse cx={901} cy={874} rx={18} ry={8} fill="#2d2f40" />
+        <rect x={852} y={728} width={98} height={20} rx={7} fill="#1a1b26" />
       </g>
 
-      {/* Chair back (reclines slightly when he leans back) */}
+      {/* Chair back (reclines slightly) */}
       <g transform={`rotate(${recline} 846 712)`}>
-        <path d="M 784 384 C 782 330 806 310 843 310 C 880 310 900 330 898 384 L 904 690 C 904 712 880 722 846 722 C 812 722 784 712 784 690 Z"
-          fill={P.chair} />
-        <path d="M 784 384 C 782 330 806 310 843 310 C 880 310 900 330 898 384" stroke={P.chairLight} strokeWidth={3} fill="none" />
-        <path d="M 800 350 L 804 700" stroke={P.accentPurple} strokeWidth={5} opacity={0.8} />
-        <path d="M 886 350 L 890 700" stroke={P.accentPurple} strokeWidth={5} opacity={0.8} />
-        <path d="M 800 350 L 804 700" stroke={P.neonPurple} strokeWidth={10} opacity={0.25 * neon + 0.1} filter="url(#blur4)" />
-        <rect x={806} y={352} width={76} height={50} rx={20} fill={P.chairLight} />
-        <rect x={812} y={356} width={64} height={6} rx={3} fill="#ffffff" opacity={0.06} />
-        <path d="M 806 560 C 820 548 866 548 882 560 L 884 640 C 866 650 822 650 806 640 Z" fill={P.chairLight} opacity={0.7} />
-        <path d="M 784 384 L 784 690" stroke={P.neonPurple} strokeOpacity={0.35 * neon} strokeWidth={3} />
+        <ChairBack neon={neon} light={light} />
       </g>
 
-      {/* Seat */}
-      <path d="M 800 700 C 800 688 820 682 852 682 L 1010 688 C 1032 690 1036 716 1018 726 L 812 730 C 798 728 794 712 800 700 Z" fill={P.chairLight} />
-      <path d="M 812 730 L 1018 726" stroke={P.accentPurple} strokeWidth={3} opacity={0.7} />
+      {/* Bucket seat with raised side bolster */}
+      <path d="M 796 700 C 796 684 818 678 852 678 L 1012 684 C 1036 686 1040 716 1020 728 L 810 732 C 796 730 790 714 796 700 Z" fill="#1d1d28" />
+      <path d="M 808 732 L 1020 728 C 1034 722 1038 708 1032 696" stroke="#6d45e0" strokeWidth={5} fill="none" />
+      <path d="M 796 700 C 796 684 818 678 852 678" stroke={P.neonPurple} strokeOpacity={0.3 + 0.3 * neon} strokeWidth={2} fill="none" />
 
       {/* Far leg */}
-      <g opacity={0.92}>
-        <path d="M 930 692 L 1074 698 L 1098 900" stroke="#101118" strokeWidth={50} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        <Sneaker x={1102} y={914} dark />
+      <g opacity={0.9}>
+        <path d={limb(932, 692, 1074, 700, 54, 44)} fill="#0f1017" />
+        <path d={limb(1074, 700, 1098, 896, 44, 34)} fill="#0f1017" />
+        <Sneaker x={1104} y={912} dark />
       </g>
 
       {/* Far arm (behind torso) */}
-      <Arm s={farS} w={pose.far} l1={128} l2={122} color={P.hoodieShade} shade="#141628" light={light} far />
+      <Arm s={farS} w={pose.far} l1={128} l2={122} light={light} neon={neon} far />
 
       {/* Torso + head (lean group) */}
       <g transform={`rotate(${L} ${HIP.x} ${HIP.y})`}>
         {/* hood bunched behind neck */}
-        <path d="M 836 530 C 820 496 846 474 880 476 C 906 478 924 492 922 512 C 900 504 864 510 836 530 Z" fill={P.hoodieShade} />
-        {/* headphones band (around back of neck) */}
-        <path d="M 878 520 C 858 488 884 468 908 472 C 932 476 948 494 944 514" stroke="#1a1a24" strokeWidth={8} fill="none" />
-        {/* neck */}
-        <path d="M 892 470 L 924 466 L 928 516 L 894 518 Z" fill={P.skinShade} />
+        <path d="M 830 534 C 812 492 842 466 882 468 C 912 470 932 488 928 514 C 902 504 862 510 830 534 Z" fill={P.hoodieShade} />
+        <path d="M 846 520 C 846 496 866 484 888 486 C 906 488 916 498 914 508 C 892 504 866 508 846 520 Z" fill={P.hoodieDeep} />
+        {/* headphones band (behind neck) */}
+        <path d="M 876 522 C 856 490 882 466 908 470 C 934 474 950 494 946 516" stroke="#15151d" strokeWidth={8} fill="none" />
+        {/* neck with cel shadow */}
+        <path d="M 896 474 L 926 470 L 930 518 L 896 520 Z" fill={P.skin} />
+        <path d="M 896 474 L 926 470 L 928 496 C 916 502 904 500 896 494 Z" fill={P.skinShade} />
         {/* torso */}
         <path d={torso} fill={P.hoodie} transform={`translate(${HIP.x} ${HIP.y}) scale(1 ${1 + Math.sin(frame * 0.11) * 0.006}) translate(${-HIP.x} ${-HIP.y})`} />
         <clipPath id="torsoClip">
           <path d={torso} />
         </clipPath>
         <g clipPath="url(#torsoClip)">
-          <ellipse cx={826} cy={620} rx={40} ry={140} fill={P.hoodieShade} filter="url(#blur14)" />
-          <rect x={800} y={490} width={190} height={230} fill="url(#rimRight)" opacity={0.55 * light} />
-          <rect x={800} y={490} width={190} height={230} fill="url(#rimTop)" opacity={0.8 * neon} />
-          {/* collar shadow */}
-          <ellipse cx={912} cy={516} rx={44} ry={12} fill="#11131f" opacity={0.7} />
+          {/* cel shading: back side + under chest */}
+          <path d="M 800 500 C 846 540 848 640 852 720 L 800 720 Z" fill={P.hoodieShade} />
+          <path d="M 860 600 C 900 612 950 610 990 596 L 990 720 L 850 720 Z" fill={P.hoodieShade} opacity={0.45} />
+          {/* folds */}
+          <path d="M 870 560 q 20 14 40 6 M 900 600 q 24 10 50 0 M 862 680 q 30 -8 60 4" stroke={P.hoodieDeep} strokeWidth={2} fill="none" opacity={0.55} />
+          <rect x={800} y={490} width={200} height={230} fill="url(#rimRight)" opacity={0.6 * light} />
+          <rect x={800} y={490} width={200} height={230} fill="url(#rimTop)" opacity={0.9 * neon} />
+          <ellipse cx={912} cy={518} rx={44} ry={12} fill={P.hoodieDeep} opacity={0.7} />
         </g>
         {/* kangaroo pocket + waistband */}
-        <path d="M 884 640 C 900 634 940 632 962 636 L 966 690 L 876 694 C 878 676 880 656 884 640 Z" fill={P.hoodieShade} opacity={0.6} />
-        <path d="M 884 640 C 900 634 940 632 962 636" stroke={P.hoodieLight} strokeWidth={2} fill="none" opacity={0.6} />
-        <path d="M 840 696 L 963 692 L 962 710 L 840 712 Z" fill={P.hoodieShade} />
+        <path d="M 884 640 C 900 632 942 630 964 634 L 968 690 L 876 694 C 878 676 880 656 884 640 Z" fill={P.hoodieShade} opacity={0.5} />
+        <path d="M 884 640 C 900 632 942 630 964 634" stroke={P.hoodieLight} strokeWidth={2} fill="none" opacity={0.7} />
+        <path d="M 840 694 L 965 690 L 964 710 L 840 712 Z" fill={P.hoodieShade} />
         {/* drawstrings */}
-        <path d={`M 908 520 C 906 540 905 560 ${904 - pose.turn * 2} 582`} stroke="#e9e6f0" strokeWidth={3.2} strokeLinecap="round" fill="none" />
-        <path d={`M 934 518 C 935 536 936 556 ${937 - pose.turn * 2} 574`} stroke="#d9d6e2" strokeWidth={3.2} strokeLinecap="round" fill="none" />
-        <rect x={900 - pose.turn * 2} y={580} width={6} height={10} rx={2} fill="#9a97ab" />
-        <rect x={934 - pose.turn * 2} y={572} width={6} height={10} rx={2} fill="#9a97ab" />
-        {/* headphone cups resting on collar */}
+        <path d={`M 908 522 C 906 542 905 562 ${904 - pose.turn * 2} 584`} stroke="#2a2b3a" strokeWidth={3} strokeLinecap="round" fill="none" />
+        <path d={`M 936 520 C 937 538 938 558 ${939 - pose.turn * 2} 576`} stroke="#2a2b3a" strokeWidth={3} strokeLinecap="round" fill="none" />
+        <rect x={900 - pose.turn * 2} y={582} width={7} height={11} rx={2} fill="#6d45e0" />
+        <rect x={936 - pose.turn * 2} y={574} width={7} height={11} rx={2} fill="#6d45e0" />
+        {/* headphone cups on the collar */}
         <g>
-          <ellipse cx={880} cy={522} rx={15} ry={20} fill="#1c1c28" transform="rotate(-14 880 522)" />
-          <ellipse cx={880} cy={522} rx={15} ry={20} fill="none" stroke={P.neonPurple} strokeWidth={2.5}
-            opacity={0.5 + 0.4 * neon} transform="rotate(-14 880 522)" />
-          <ellipse cx={952} cy={516} rx={10} ry={17} fill="#16161f" transform="rotate(12 952 516)" />
+          <ellipse cx={878} cy={524} rx={16} ry={21} fill="#17171f" transform="rotate(-14 878 524)" />
+          <ellipse cx={878} cy={524} rx={16} ry={21} fill="none" stroke={P.neonPurple} strokeWidth={2.5}
+            opacity={0.5 + 0.45 * neon} transform="rotate(-14 878 524)" />
+          <ellipse cx={954} cy={518} rx={10} ry={17} fill="#121219" transform="rotate(12 954 518)" />
         </g>
         {/* head */}
         <g transform={`translate(${HEAD.x} ${HEAD.y}) rotate(${headTilt} 0 40)`}>
@@ -287,21 +390,27 @@ export const Character: React.FC<{ frame: number; light: number; neon: number }>
 
       {/* Near leg */}
       <g>
-        <path d="M 884 700 L 1046 712 L 1060 916" stroke={P.pants} strokeWidth={56} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        <path d="M 892 684 L 1046 694" stroke="#262836" strokeWidth={8} strokeLinecap="round" opacity={0.7} />
-        <path d="M 1076 712 L 1084 900" stroke={P.monitorGlow} strokeOpacity={0.18 * light} strokeWidth={4} strokeLinecap="round" />
-        <Sneaker x={1066} y={930} />
+        <path d={limb(884, 698, 1046, 712, 62, 50)} fill={P.pants} />
+        <path d={limb(1046, 712, 1060, 902, 50, 38)} fill={P.pants} />
+        <path d={limb(890, 714, 1040, 726, 30, 24)} fill="#0e0f15" opacity={0.7} />
+        <path d="M 892 670 L 1046 688" stroke="#34364a" strokeWidth={4} strokeLinecap="round" opacity={0.8} />
+        <path d="M 1074 714 L 1080 896" stroke={P.monitorGlow} strokeOpacity={0.35 * light} strokeWidth={3} strokeLinecap="round" />
+        <path d="M 1030 740 q 10 6 18 0 M 1040 820 q 8 4 14 0" stroke="#2c2e3e" strokeWidth={2} fill="none" />
+        <rect x={1040} y={890} width={40} height={16} rx={6} fill="#22232f" />
+        <Sneaker x={1066} y={926} />
       </g>
 
-      {/* Near armrest */}
+      {/* Near 4D armrest */}
       <g>
-        <rect x={928} y={644} width={14} height={66} fill="#1a1b26" />
-        <rect x={866} y={630} width={136} height={16} rx={8} fill={P.chairLight} />
-        <rect x={870} y={631} width={126} height={3} rx={1.5} fill="#ffffff" opacity={0.1} />
+        <rect x={924} y={644} width={18} height={66} rx={3} fill="#15151d" />
+        <rect x={928} y={648} width={3} height={58} fill="#ffffff" opacity={0.12} />
+        <rect x={864} y={628} width={140} height={18} rx={9} fill="#20202b" />
+        <rect x={868} y={629} width={130} height={3} rx={1.5} fill="#ffffff" opacity={0.12} />
+        <rect x={864} y={642} width={140} height={4} rx={2} fill={P.accentPurple} opacity={0.6} />
       </g>
 
       {/* Near arm */}
-      <Arm s={nearS} w={pose.near} l1={132} l2={124} color={P.hoodie} shade={P.hoodieShade} light={light} handRot={pose.handRot} />
+      <Arm s={nearS} w={pose.near} l1={132} l2={124} light={light} neon={neon} handRot={pose.handRot} />
     </g>
   );
 };
