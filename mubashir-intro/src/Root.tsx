@@ -29,6 +29,16 @@ export const RemotionRoot: React.FC = () => {
         height={HEIGHT}
         defaultProps={{ fadeOut: true }}
       />
+      {/* Mobile / Shorts / Reels / TikTok — 1080x1920 vertical. */}
+      <Composition
+        id="MubashirIntroVertical"
+        component={MubashirIntro}
+        durationInFrames={DURATION_IN_FRAMES}
+        fps={FPS}
+        width={HEIGHT}
+        height={WIDTH}
+        defaultProps={{ fadeOut: false, orientation: "portrait" as const }}
+      />
     </>
   );
 };

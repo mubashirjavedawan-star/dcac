@@ -1,6 +1,6 @@
 import React from "react";
-import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from "remotion";
-import { HEIGHT, WIDTH, timing } from "./config";
+import { AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { timing } from "./config";
 import { clamp, lerp, prog } from "./lib/anim";
 import { Defs } from "./scene/Defs";
 import { Background } from "./scene/Background";
@@ -12,14 +12,26 @@ import { Dust, Foreground } from "./scene/Atmosphere";
 export type MubashirIntroProps = {
   /** Fade to black on the last frames (false = hold the final frame for a clean cut into the video). */
   fadeOut: boolean;
+  /** "landscape" = 1920x1080 YouTube framing, "portrait" = 1080x1920 mobile framing. */
+  orientation?: "landscape" | "portrait";
 };
 
 /**
  * 2.5D camera: every layer is scaled around the camera focus point.
  * Layers with a higher depth factor move/zoom more -> parallax.
  */
-const useCamera = (frame: number) => {
+const useCamera = (frame: number, portrait: boolean) => {
   const p = prog(frame, timing.cameraPush, Easing.bezier(0.33, 0, 0.12, 1));
+  if (portrait) {
+    // Vertical framing: sign in the upper third, character centred below it.
+    return {
+      zoom: lerp(1.3, 1.46, p),
+      fx: lerp(905, 900, p),
+      fy: lerp(610, 585, p),
+      driftX: lerp(40, 0, p) + Math.sin(frame * 0.025) * 2,
+      driftY: lerp(-30, 0, p) + Math.cos(frame * 0.02) * 2,
+    };
+  }
   return {
     zoom: lerp(1.0, 1.3, p),
     fx: lerp(960, 945, p),
@@ -30,15 +42,17 @@ const useCamera = (frame: number) => {
 };
 
 const Layer: React.FC<{ depth: number; cam: ReturnType<typeof useCamera>; children: React.ReactNode }> = ({ depth, cam, children }) => {
+  const { width: WIDTH, height: HEIGHT } = useVideoConfig();
   const s = 1 + (cam.zoom - 1) * depth;
   const tx = WIDTH / 2 - cam.fx * s + cam.driftX * depth;
   const ty = HEIGHT / 2 - cam.fy * s + cam.driftY * depth;
   return <g transform={`translate(${tx} ${ty}) scale(${s})`}>{children}</g>;
 };
 
-export const MubashirIntro: React.FC<MubashirIntroProps> = ({ fadeOut }) => {
+export const MubashirIntro: React.FC<MubashirIntroProps> = ({ fadeOut, orientation = "landscape" }) => {
   const frame = useCurrentFrame();
-  const cam = useCamera(frame);
+  const { width: WIDTH, height: HEIGHT } = useVideoConfig();
+  const cam = useCamera(frame, orientation === "portrait");
   const light = interpolate(frame, timing.lightsUp, [0.25, 1], { ...clamp, easing: Easing.bezier(0.4, 0, 0.2, 1) });
   const neon = neonLevel(frame);
   const pose = characterPose(frame);
@@ -55,7 +69,10 @@ export const MubashirIntro: React.FC<MubashirIntroProps> = ({ fadeOut }) => {
           <Defs />
           <Layer depth={0.8} cam={cam}>
             <Background light={light} neon={neon} frame={frame} />
-            <NeonSign frame={frame} light={light} />
+            {/* In portrait the sign is scaled so the full name fits the narrow frame */}
+            <g transform={orientation === "portrait" ? "translate(890 226) scale(0.8) translate(-890 -226)" : undefined}>
+              <NeonSign frame={frame} light={light} />
+            </g>
           </Layer>
           <Layer depth={1} cam={cam}>
             <Desk frame={frame} light={light} neon={neon} mouse={pose.mouse} />
