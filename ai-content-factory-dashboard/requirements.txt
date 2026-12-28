@@ -1,0 +1,11 @@
+# Core (required)
+fastapi>=0.110
+uvicorn>=0.27
+python-multipart>=0.0.9   # file uploads (footage / voiceover / CSV import)
+
+# Optional: only needed if you use the Anthropic API key provider instead of Claude Code CLI
+# anthropic>=0.70
+
+# Tests
+pytest>=8
+httpx>=0.27
